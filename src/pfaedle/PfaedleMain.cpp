@@ -114,6 +114,7 @@ int main(int argc, char** argv) {
   cr.read(&cfg, argc, argv);
 
   std::vector<pfaedle::gtfs::Feed> gtfs(cfg.feedPaths.size());
+  for (auto& feed : gtfs) feed.getShapes().setStorePoints(cfg.shapePtsInMem);
 
   std::vector<std::string> cfgPaths = getCfgPaths(cfg);
 

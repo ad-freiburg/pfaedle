@@ -49,6 +49,8 @@ void ConfigReader::help(const char* bin) {
       << "  recalculate them\n"
       << std::setw(35) << "  --write-colors"
       << "write matched route line colors, where missing\n"
+      << std::setw(35) << "  --shape-points-in-memory"
+      << "keep shape points of the input feed in memory\n"
       << "\nInput:\n"
       << std::setw(35) << "  -c [ --config ] arg"
       << "pfaedle config file\n"
@@ -155,6 +157,7 @@ void ConfigReader::read(Config* cfg, int argc, char** argv) {
                          {"no-hop-cache", no_argument, 0, 15},
                          {"gaussian-noise", required_argument, 0, 16},
                          {"warn", no_argument, 0, 'W'},
+                         {"shape-points-in-memory", no_argument, 0, 17},
                          {"keep-additional-gtfs-fields", no_argument, 0, 'F'},
                          {0, 0, 0, 0}};
 
@@ -233,6 +236,9 @@ void ConfigReader::read(Config* cfg, int argc, char** argv) {
         break;
       case 16:
         cfg->gaussianNoise = atof(optarg);
+        break;
+      case 17:
+        cfg->shapePtsInMem = true;
         break;
       case 'W':
         cfg->verbosity = 1;

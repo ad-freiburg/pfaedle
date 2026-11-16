@@ -408,7 +408,7 @@ Stats ShapeBuilder::shapeify(pfaedle::netgraph::Graph* outNg) {
   RouteRefColors refColors;
 
   for (auto t : _feed->getTrips()) {
-    if (!t.getShape().empty()) shpUse[t.getShape()]++;
+    if (t.getShape()) shpUse[t.getShape()->getId()]++;
 
     // write the colors of trips we won't touch, but whose route we might
     if (t.getStopTimes().size() < 2) continue;
@@ -416,7 +416,7 @@ Stats ShapeBuilder::shapeify(pfaedle::netgraph::Graph* outNg) {
         !_motCfg.mots.count(t.getRoute()->getType()))
       continue;
 
-    if (!t.getShape().empty() && !_cfg.dropShapes) {
+    if (t.getShape() && !_cfg.dropShapes) {
       refColors[t.getRoute()]
                [{t.getRoute()->getColor(), t.getRoute()->getTextColor()}]
                    .push_back(&t);
@@ -668,7 +668,7 @@ void ShapeBuilder::getGtfsBox(const Feed* feed, const MOTs& mots,
                               uint8_t verbosity) {
   for (const auto& t : feed->getTrips()) {
     if (!tid.empty() && t.getId() != tid) continue;
-    if (tid.empty() && !t.getShape().empty() && !dropShapes) continue;
+    if (tid.empty() && t.getShape() && !dropShapes) continue;
     if (t.getStopTimes().size() < 2) continue;
 
     if (mots.count(t.getRoute()->getType())) {
@@ -872,7 +872,7 @@ TripForests ShapeBuilder::clusterTrips(Feed* f, MOTs mots) {
 
   // cluster by routing attr for parallization later on
   for (auto& trip : f->getTrips()) {
-    if (!_cfg.dropShapes && !trip.getShape().empty()) continue;
+    if (!_cfg.dropShapes && trip.getShape()) continue;
     if (trip.getStopTimes().size() < 2) continue;
     if (!mots.count(trip.getRoute()->getType()) ||
         !_motCfg.mots.count(trip.getRoute()->getType()))
@@ -1223,11 +1223,12 @@ void ShapeBuilder::shapeWorker(
             (*routeColors)[t->getRoute()][{color, textColor}].push_back(t);
           }
 
-          if (!t->getShape().empty() && (*shpUse)[t->getShape()] > 0) {
-            (*shpUse)[t->getShape()]--;
-            if ((*shpUse)[t->getShape()] == 0) {
+          if (t->getShape() && (*shpUse)[t->getShape()->getId()] > 0) {
+            const std::string shpId = t->getShape()->getId();
+            (*shpUse)[shpId]--;
+            if ((*shpUse)[shpId] == 0) {
               std::lock_guard<std::mutex> guard(_shpMutex);
-              _feed->getShapes().remove(t->getShape());
+              _feed->getShapes().remove(shpId);
             }
           }
           setShape(t, shp, distances);

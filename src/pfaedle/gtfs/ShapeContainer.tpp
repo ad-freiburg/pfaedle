@@ -31,49 +31,60 @@ ShapeContainer<T>::~ShapeContainer() {
 // ____________________________________________________________________________
 template <typename T>
 T* ShapeContainer<T>::add(const T& ent) {
-  _ids.insert(ent.getId());
-  return reinterpret_cast<T*>(1);
+  auto it = _shapes.find(ent.getId());
+  if (it != _shapes.end()) return &it->second;
+  return &_shapes.emplace(ent.getId(), T(ent.getId())).first->second;
 }
 
 // ____________________________________________________________________________
 template <typename T>
 bool ShapeContainer<T>::remove(const std::string& id) {
-  _ids.erase(id);
-  return true;
+  // copy, as id may reference the key of the erased element
+  std::string idCopy = id;
+  return _shapes.erase(idCopy);
 }
 
 // ____________________________________________________________________________
 template <typename T>
 T* ShapeContainer<T>::get(const std::string& id) {
-  UNUSED(id);
-  return reinterpret_cast<T*>(0);
+  if (!_storePts) return 0;
+  auto it = _shapes.find(id);
+  if (it == _shapes.end()) return 0;
+  return &it->second;
 }
 
 // ____________________________________________________________________________
 template <typename T>
 const T* ShapeContainer<T>::get(const std::string& id) const {
-  UNUSED(id);
-  return reinterpret_cast<T*>(0);
+  if (!_storePts) return 0;
+  auto it = _shapes.find(id);
+  if (it == _shapes.end()) return 0;
+  return &it->second;
 }
 
 // ____________________________________________________________________________
 template <typename T>
 bool ShapeContainer<T>::has(const std::string& id) const {
-  return _ids.count(id);
+  return _shapes.count(id);
 }
 
 // ____________________________________________________________________________
 template <typename T>
 size_t ShapeContainer<T>::size() const {
-  return _ids.size();
+  return _shapes.size();
 }
 
 // ____________________________________________________________________________
 template <typename T>
-std::string ShapeContainer<T>::add(const ad::cppgtfs::gtfs::Shape& s) {
-  if (has(s.getId())) return s.getId();
+T* ShapeContainer<T>::add(const ad::cppgtfs::gtfs::Shape& s) {
+  if (has(s.getId())) return getRef(s.getId());
   size_t size = s.getPoints().size();
-  _ids.insert(s.getId());
+  T* ret = add(T(s.getId()));
+
+  if (_storePts) {
+    ret->points.reserve(size);
+    for (const auto& p : s.getPoints()) ret->addPoint(p);
+  }
 
   _writeBuffer << s.getId();
   _writeBuffer.put(' ');
@@ -92,7 +103,7 @@ std::string ShapeContainer<T>::add(const ad::cppgtfs::gtfs::Shape& s) {
     _writeBuffer.clear();
   }
 
-  return s.getId();
+  return ret;
 }
 
 // ____________________________________________________________________________
@@ -145,14 +156,16 @@ bool ShapeContainer<T>::nextStoragePt(
 
 // ____________________________________________________________________________
 template <typename T>
-const std::string ShapeContainer<T>::getRef(const std::string& id) const {
-  if (!has(id)) return "";
-  return id;
+const T* ShapeContainer<T>::getRef(const std::string& id) const {
+  auto it = _shapes.find(id);
+  if (it == _shapes.end()) return 0;
+  return &it->second;
 }
 
 // ____________________________________________________________________________
 template <typename T>
-std::string ShapeContainer<T>::getRef(const std::string& id) {
-  if (!has(id)) return "";
-  return id;
+T* ShapeContainer<T>::getRef(const std::string& id) {
+  auto it = _shapes.find(id);
+  if (it == _shapes.end()) return 0;
+  return &it->second;
 }

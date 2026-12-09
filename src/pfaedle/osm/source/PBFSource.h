@@ -93,7 +93,7 @@ class PBFSource : public OsmSource {
   BlobHeader parseBlobHeader(size_t len);
   std::vector<std::string> parseStringTable(unsigned char*& c);
   Blob parseBlob(size_t len);
-  std::pair<VarType, uint8_t> nextTypeAndId();
+  util::protobuf::TypeId nextTypeAndId();
   std::string parseString();
   uint32_t parseFixedUInt32();
   uint64_t parseFixedUInt64();
@@ -101,8 +101,8 @@ class PBFSource : public OsmSource {
   int64_t parseFixedInt64();
   int64_t parseVarInt();
   uint64_t parseVarUInt();
-  uint64_t parseUInt(std::pair<VarType, uint8_t> typeId);
-  int64_t parseInt(std::pair<VarType, uint8_t> typeId);
+  uint64_t parseUInt(util::protobuf::TypeId typeId);
+  int64_t parseInt(util::protobuf::TypeId typeId);
   void skipType(VarType type, unsigned char*& c);
   void skipType(VarType type);
   void skip(size_t n);

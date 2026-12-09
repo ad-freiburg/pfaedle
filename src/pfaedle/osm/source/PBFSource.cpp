@@ -288,12 +288,12 @@ int64_t PBFSource::parseFixedInt64() {
 std::string PBFSource::parseString() { return util::protobuf::parseString(_c); }
 
 // _____________________________________________________________________________
-uint64_t PBFSource::parseUInt(std::pair<VarType, uint8_t> typeId) {
+uint64_t PBFSource::parseUInt(util::protobuf::TypeId typeId) {
   return util::protobuf::parseUInt(typeId, _c);
 }
 
 // _____________________________________________________________________________
-int64_t PBFSource::parseInt(std::pair<VarType, uint8_t> typeId) {
+int64_t PBFSource::parseInt(util::protobuf::TypeId typeId) {
   return util::protobuf::parseInt(typeId, _c);
 }
 
@@ -304,7 +304,7 @@ int64_t PBFSource::parseVarInt() { return util::protobuf::parseVarInt(_c); }
 uint64_t PBFSource::parseVarUInt() { return util::protobuf::parseVarUInt(_c); }
 
 // _____________________________________________________________________________
-std::pair<VarType, uint8_t> PBFSource::nextTypeAndId() {
+util::protobuf::TypeId PBFSource::nextTypeAndId() {
   return util::protobuf::nextTypeAndId(_c);
 }
 

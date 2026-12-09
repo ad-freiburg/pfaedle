@@ -60,7 +60,7 @@ endif()
 
 # Download submodules if needed
 
-if(NOT EXISTS ${CMAKE_SOURCE_DIR}/src/configparser/.git OR NOT EXISTS ${CMAKE_SOURCE_DIR}/src/cppgtfs/.git OR NOT EXISTS ${CMAKE_SOURCE_DIR}/src/xml/.git)
+if(NOT EXISTS ${CMAKE_SOURCE_DIR}/src/cppgtfs/.git OR NOT EXISTS ${CMAKE_SOURCE_DIR}/src/util/.git OR NOT EXISTS ${CMAKE_SOURCE_DIR}/src/xml/.git)
     execute_process(
         COMMAND git submodule update --init --recursive
     )

@@ -71,7 +71,8 @@ struct BlockSearch : public SearchFunc {
 };
 
 inline bool operator<(const NodeCand& a, const NodeCand& b) {
-  return a.fullTurns > b.fullTurns || a.dist > b.dist;
+  return a.fullTurns > b.fullTurns ||
+         (a.fullTurns == b.fullTurns && a.dist > b.dist);
 }
 
 typedef std::priority_queue<NodeCand> NodeCandPQ;

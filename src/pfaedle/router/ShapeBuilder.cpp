@@ -245,7 +245,7 @@ EdgeCandGroup ShapeBuilder::getEdgCands(const Stop* s) const {
   for (auto edg : frEIdx) {
     if (selected.count(edg)) continue;
 
-    auto reach = deg2reachable(edg, selected);
+    auto reach = deg2reachable(edg, selected, frEIdx);
 
     double mDist = dist(pos, *edg->pl().getGeom()) * distor * M_PER_DEG;
 
@@ -285,30 +285,36 @@ EdgeCandGroup ShapeBuilder::getEdgCands(const Stop* s) const {
 
 // _____________________________________________________________________________
 pfaedle::trgraph::Edge* ShapeBuilder::deg2reachable(
-    trgraph::Edge* e, std::set<trgraph::Edge*> edgs) const {
+    trgraph::Edge* e, const std::set<trgraph::Edge*>& edgs,
+    const std::set<trgraph::Edge*>& near) const {
   trgraph::Edge* cur = e;
 
   // forward
   while (cur->getTo()->getDeg() == 2) {
     // dont allow backtracking on reverse edge
-    auto next = e->getTo()->getAdjListOut().front()->getTo() == e->getFrom()
-                    ? e->getTo()->getAdjListOut().back()
-                    : e->getTo()->getAdjListOut().front();
+    auto next = cur->getTo()->getAdjListOut().front()->getTo() == cur->getFrom()
+                    ? cur->getTo()->getAdjListOut().back()
+                    : cur->getTo()->getAdjListOut().front();
     if (next == e || next == cur) break;  // avoid circles
     if (next->pl().oneWay() == 2) break;  // dont follow one way edges
+    if (next->getFrom() == next->getTo()) break;  // dont follow self edges
+    if (!near.count(next)) break;  // stay inside the snap threshold
     if (edgs.count(next)) return next;
     cur = next;
   }
 
   // backward
+  cur = e;
   while (cur->getFrom()->getDeg() == 2) {
     // dont allow backtracking on reverse edge
-    auto next = e->getFrom()->getAdjListIn().front()->getFrom() == e->getTo()
-                    ? e->getFrom()->getAdjListIn().back()
-                    : e->getFrom()->getAdjListIn().front();
+    auto next = cur->getFrom()->getAdjListIn().front()->getFrom() == cur->getTo()
+                    ? cur->getFrom()->getAdjListIn().back()
+                    : cur->getFrom()->getAdjListIn().front();
     if (next == e || next == cur) break;  // avoid circles
     if (next->pl().oneWay() == 2) break;  // dont follow one way edges
-    if (edgs.count(cur)) return next;
+    if (next->getFrom() == next->getTo()) break;  // dont follow self edges
+    if (!near.count(next)) break;  // stay inside the snap threshold 
+    if (edgs.count(next)) return next;
     cur = next;
   }
 

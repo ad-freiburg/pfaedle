@@ -139,7 +139,8 @@ class ShapeBuilder {
   std::vector<float> getMeasure(const std::vector<LINE>& lines) const;
 
   trgraph::Edge* deg2reachable(trgraph::Edge* e,
-                               std::set<trgraph::Edge*> edgs) const;
+                               const std::set<trgraph::Edge*>& edgs,
+                               const std::set<trgraph::Edge*>& near) const;
 
   EdgeCandGroup timeExpand(const EdgeCand& ec, int time) const;
 

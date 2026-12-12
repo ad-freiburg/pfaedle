@@ -155,8 +155,7 @@ void OsmBuilder::read(const std::string& path, const OsmReadOpts& opts,
     delete source;
   }
 
-  LOG(DEBUG) << "OSM ID set lookups: " << osm::OsmIdSet::LOOKUPS
-             << ", file lookups: " << osm::OsmIdSet::FLOOKUPS;
+  LOG(DEBUG) << "OSM ID set lookups: " << osm::OsmIdSet::LOOKUPS;
 
   LOG(DEBUG) << "Applying edge track numbers...";
   writeEdgeTracks(eTracks);
@@ -513,13 +512,12 @@ void OsmBuilder::readBBoxNds(OsmSource* source, OsmIdSet* nodes,
   const OsmSourceNode* nd;
 
   while ((nd = source->nextNode())) {
-    if (bbox.contains(Point<double>(nd->lon, nd->lat))) {
-      nodes->add(nd->id);
-    } else {
-      nodes->nadd(nd->id);
-    }
+    bool inBBox = bbox.contains(Point<double>(nd->lon, nd->lat));
+    if (inBBox) nodes->add(nd->id);
 
     source->cont();
+
+    if (!inBBox || !filter.hasNohup()) continue;
 
     OsmSourceAttr attr;
 

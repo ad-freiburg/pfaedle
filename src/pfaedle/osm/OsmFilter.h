@@ -25,6 +25,7 @@ class OsmFilter {
   uint64_t keep(const AttrMap& attrs, Type t) const;
   uint64_t drop(const AttrMap& attrs, Type t) const;
   uint64_t nohup(const char* key, const char* val) const;
+  bool hasNohup() const { return !_nohup.empty(); }
   uint8_t level(const AttrMap& attrs) const;
   uint64_t oneway(const AttrMap& attrs) const;
   uint64_t onewayrev(const AttrMap& attrs) const;

@@ -7,7 +7,6 @@
 
 #include <fcntl.h>
 #include <unistd.h>
-#include <bitset>
 #include <set>
 #include <string>
 #include <vector>
@@ -25,11 +24,9 @@ static const size_t BUFFER_S = 8 * 64 * 1024;
 static const size_t SORT_BUFFER_S = 8 * 64 * 1024;
 static const size_t OBUFFER_S = 8 * 1024 * 1024;
 
-#define BLOOMF_BITS 214748357
-
 /*
- * A disk-based set for OSM ids. Read-access for checking the presence is
- * reduced by a bloom filter
+ * A disk-based set for OSM ids. Stored on disk, on first access either
+ * a sorted id vector or a dense lookup vector (whatever is smaller) is build
  */
 class OsmIdSet {
  public:
@@ -39,15 +36,11 @@ class OsmIdSet {
   // Add an OSM id
   void add(osmid id);
 
-  // Add an OSM id that is NOT contained
-  void nadd(osmid id);
-
   // Check if an OSM id is contained
   bool has(osmid id) const;
 
-  // Count the number of lookups and file lookups for debugging
+  // Count the number of lookups for debugging
   static size_t LOOKUPS;
-  static size_t FLOOKUPS;
 
  private:
   std::string _tmpPath;
@@ -60,29 +53,21 @@ class OsmIdSet {
   osmid _smallest;
   osmid _biggest;
 
-  bool _hasInv;
-
   size_t _obufpos;
-  mutable size_t _curBlock;
-  mutable ssize_t _curBlockSize;
 
-  // bloom filter
-  std::bitset<BLOOMF_BITS>* _bitset;
-
-  std::bitset<BLOOMF_BITS>* _bitsetNotIn;
-
-  mutable std::vector<osmid> _blockEnds;
+  mutable std::vector<uint64_t> _filter;
+  mutable std::vector<osmid> _ids;
+  mutable bool _exact;
 
   mutable size_t _fsize;
 
-  uint32_t knuth(uint32_t in) const;
-  uint32_t jenkins(uint32_t in) const;
+  void buildFilter() const;
+  bool getBit(uint64_t i) const { return (_filter[i / 64] >> (i % 64)) & 1; }
+  void setBit(uint64_t i) const { _filter[i / 64] |= uint64_t(1) << (i % 64); }
   void diskAdd(osmid id);
   void close() const;
   void sort() const;
-  bool diskHas(osmid id) const;
   std::string getFName() const;
-  size_t getBlock(osmid id) const;
   int openTmpFile() const;
   size_t cwrite(int f, const void* buf, size_t n) const;
   size_t cread(int f, void* buf, size_t n) const;

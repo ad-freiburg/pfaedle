@@ -15,12 +15,10 @@
 #include <string>
 #include "pfaedle/Def.h"
 #include "pfaedle/osm/OsmIdSet.h"
-#include "util/3rdparty/MurmurHash3.h"
 
 using pfaedle::osm::OsmIdSet;
 
 size_t OsmIdSet::LOOKUPS = 0;
-size_t OsmIdSet::FLOOKUPS = 0;
 
 // _____________________________________________________________________________
 OsmIdSet::OsmIdSet()
@@ -29,12 +27,9 @@ OsmIdSet::OsmIdSet()
       _last(0),
       _smallest(-1),
       _biggest(0),
-      _hasInv(false),
       _obufpos(0),
-      _curBlock(-1),
+      _exact(false),
       _fsize(0) {
-  _bitset = new std::bitset<BLOOMF_BITS>();
-  _bitsetNotIn = new std::bitset<BLOOMF_BITS>();
   _file = openTmpFile();
 
   _buffer = new unsigned char[BUFFER_S];
@@ -43,26 +38,9 @@ OsmIdSet::OsmIdSet()
 
 // _____________________________________________________________________________
 OsmIdSet::~OsmIdSet() {
-  delete _bitset;
-  delete _bitsetNotIn;
+  if (_file >= 0) ::close(_file);
   delete[] _buffer;
   if (!_closed) delete[] _outBuffer;
-}
-
-// _____________________________________________________________________________
-void OsmIdSet::nadd(osmid id) {
-  if (_closed) throw std::exception();
-
-  _hasInv = true;
-
-  uint32_t h1, h2;
-  MurmurHash3_x86_32(&id, 8, 469954432, &h1);
-  h2 = jenkins(id);
-
-  for (int i = 0; i < 5; i++) {
-    uint32_t h = (h1 + i * h2) % BLOOMF_BITS;
-    (*_bitsetNotIn)[h] = 1;
-  }
 }
 
 // _____________________________________________________________________________
@@ -75,15 +53,6 @@ void OsmIdSet::add(osmid id) {
   _last = id;
   if (id < _smallest) _smallest = id;
   if (id > _biggest) _biggest = id;
-
-  uint32_t h1, h2;
-  MurmurHash3_x86_32(&id, 8, 469954432, &h1);
-  h2 = jenkins(id);
-
-  for (int i = 0; i < 5; i++) {
-    uint32_t h = (h1 + i * h2) % BLOOMF_BITS;
-    (*_bitset)[h] = 1;
-  }
 }
 
 // _____________________________________________________________________________
@@ -92,61 +61,11 @@ void OsmIdSet::diskAdd(osmid id) {
 
   _obufpos += 8;
 
-  if (_obufpos % BUFFER_S == 0) {
-    // this is the last value in this block
-    _blockEnds.push_back(id);
-  }
-
   if (_obufpos >= BUFFER_S) {
     ssize_t w = cwrite(_file, _outBuffer, BUFFER_S);
     _fsize += w;
     _obufpos = 0;
   }
-}
-
-// _____________________________________________________________________________
-size_t OsmIdSet::getBlock(osmid id) const {
-  auto it = std::upper_bound(_blockEnds.begin(), _blockEnds.end(), id);
-  return (it - _blockEnds.begin());
-}
-
-// _____________________________________________________________________________
-bool OsmIdSet::diskHas(osmid id) const {
-  assert(_sorted);
-
-  auto a = std::lower_bound(_blockEnds.begin(), _blockEnds.end(), id);
-  if (a != _blockEnds.end() && *a == id) {
-    return true;
-  }
-
-  size_t block = getBlock(id);
-
-  if (block != _curBlock) {
-    lseek(_file, block * BUFFER_S, SEEK_SET);
-
-    ssize_t n = cread(_file, _buffer, BUFFER_S);
-    _curBlockSize = n;
-    FLOOKUPS++;
-    _curBlock = block;
-  }
-
-  if (_curBlockSize <= 7) return false;
-  if (*(reinterpret_cast<uint64_t*>(_buffer)) > id) return false;
-
-  ssize_t l = 0;
-  ssize_t r = _curBlockSize - 8;
-
-  while (l <= r) {
-    unsigned char* p = _buffer + (l + ((r - l) / 16) * 8);
-    osmid cur = *(reinterpret_cast<uint64_t*>(p));
-    if (cur == id) return true;
-    if (cur < id)
-      l = (p - _buffer) + 8;
-    else
-      r = (p - _buffer) - 8;
-  }
-
-  return false;
 }
 
 // _____________________________________________________________________________
@@ -159,41 +78,69 @@ bool OsmIdSet::has(osmid id) const {
     return false;
   }
 
-  uint32_t h1, h2;
-  MurmurHash3_x86_32(&id, 8, 469954432, &h1);
-  h2 = jenkins(id);
+  if (_exact) return getBit(id - _smallest);
 
-  for (int i = 0; i < 5; i++) {
-    uint32_t h = (h1 + i * h2) % BLOOMF_BITS;
-    if ((*_bitset)[h] == 0) {
-      return false;
-    }
-    if (_hasInv && (*_bitsetNotIn)[h] == 0) {
-      return true;
-    }
-  }
-
-  bool has = diskHas(id);
-  return has;
+  return std::binary_search(_ids.begin(), _ids.end(), id);
 }
 
 // _____________________________________________________________________________
 void OsmIdSet::close() const {
   ssize_t w = cwrite(_file, _outBuffer, _obufpos);
   _fsize += w;
-  _blockEnds.push_back(_biggest);
   delete[] _outBuffer;
   _closed = true;
 
   // if order was not sorted, sort now
   if (!_sorted) sort();
+
+  buildFilter();
+
+  // the ids are now held in memory, free the (already unlinked) tmp file
+  ::close(_file);
+  _file = -1;
+}
+
+// _____________________________________________________________________________
+void OsmIdSet::buildFilter() const {
+  size_t n = _fsize / 8;
+  if (n == 0) return;
+
+  uint64_t fullRange = _biggest - _smallest;
+  fullRange += 1;
+
+  _exact = false;
+  if (fullRange / 64 <= n) {
+    // build an exact dense lookup vector, would be smaller than sorted ids
+    _exact = true;
+  }
+
+  if (_exact) {
+    _filter.assign((fullRange + 63) / 64, 0);
+  } else {
+    _ids.reserve(n);
+  }
+
+  lseek(_file, 0, SEEK_SET);
+  ssize_t r;
+
+  // build either the lookup vector or the sorted id vector from the disk file
+  while ((r = cread(_file, _buffer, BUFFER_S)) > 0) {
+    for (ssize_t i = 0; i + 8 <= r; i += 8) {
+      osmid id;
+      memcpy(&id, _buffer + i, 8);
+      if (_exact) {
+        setBit(id - _smallest);
+      } else {
+        _ids.push_back(id);
+      }
+    }
+  }
 }
 
 // _____________________________________________________________________________
 void OsmIdSet::sort() const {
   // sort file via an external merge sort
 
-  _blockEnds.clear();
   size_t parts = _fsize / SORT_BUFFER_S + 1;
   size_t partsBufSize = ((SORT_BUFFER_S / 8) / parts + 1) * 8;
 
@@ -241,8 +188,6 @@ void OsmIdSet::sort() const {
 
     memcpy(buf + (i % SORT_BUFFER_S), &smallest, 8);
 
-    if ((i + 8) % BUFFER_S == 0) _blockEnds.push_back(smallest);
-
     if ((i % SORT_BUFFER_S) == SORT_BUFFER_S - 8 || i == _fsize - 8) {
       // write to output file
       cwrite(newFile, buf, i % SORT_BUFFER_S + 8);
@@ -263,6 +208,7 @@ void OsmIdSet::sort() const {
   delete[] partpos;
   delete[] partsize;
 
+  ::close(_file);
   _file = newFile;
   _sorted = true;
 }
@@ -285,23 +231,6 @@ size_t OsmIdSet::cread(int f, void* buf, size_t n) const {
   }
 
   return w;
-}
-
-// _____________________________________________________________________________
-uint32_t OsmIdSet::knuth(uint32_t in) const {
-  const uint32_t a = 2654435769;
-  return (in * a) >> 2;
-}
-
-// _____________________________________________________________________________
-uint32_t OsmIdSet::jenkins(uint32_t in) const {
-  in = (in + 0x7ed55d16) + (in << 12);
-  in = (in ^ 0xc761c23c) ^ (in >> 19);
-  in = (in + 0x165667b1) + (in << 5);
-  in = (in + 0xd3a2646c) ^ (in << 9);
-  in = (in + 0xfd7046c5) + (in << 3);
-  in = (in ^ 0xb55a4f09) ^ (in >> 16);
-  return in >> 2;
 }
 
 // _____________________________________________________________________________

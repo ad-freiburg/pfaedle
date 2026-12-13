@@ -1247,7 +1247,7 @@ void OsmBuilder::getEdgCands(const POINT& geom, EdgeCandPQ* ret, EdgeGrid* eg,
 // _____________________________________________________________________________
 void OsmBuilder::snapStation(Graph* g, NodePL* s, EdgeGrid* eg, NodeGrid* sng,
                              const OsmReadOpts& opts, Restrictor* restor,
-                             double d) {
+                             double d, std::vector<Edge*>* disconned) {
   assert(s->getSI());
 
   EdgeCandPQ pq;
@@ -1296,7 +1296,16 @@ void OsmBuilder::snapStation(Graph* g, NodePL* s, EdgeGrid* eg, NodeGrid* sng,
         // replace edge in restrictor
         restor->replaceEdge(e, ne, nf);
 
-        g->delEdg(e->getFrom(), e->getTo());
+        Edge* toDel = g->getEdg(e->getFrom(), e->getTo());
+        if (toDel) {
+          // this is basically a deferred delete: we disconnect
+          // the edge from the graph, but dont delete it to keep
+          // the adress used, otherwise a re-used pointer value would
+          // cause the full deletion loop in the edge grid
+          toDel->getFrom()->removeEdge(toDel);
+          toDel->getTo()->removeEdge(toDel);
+          disconned->push_back(toDel);
+        }
         eg->remove(e);
       }
     } else {
@@ -1810,12 +1819,16 @@ void OsmBuilder::snapStats(const OsmReadOpts& opts, Graph* g,
 
   LOG(DEBUG) << "Grid size of " << sng.getXWidth() << "x" << sng.getYHeight();
 
+  std::vector<Edge*> disconned;
+
   for (double d : opts.maxOsmStationDistances) {
     for (auto s : orphanStations) {
       NodePL pl = s->pl();
-      snapStation(g, &pl, &eg, &sng, opts, res, d);
+      snapStation(g, &pl, &eg, &sng, opts, res, d, &disconned);
     }
   }
+
+  for (auto* e : disconned) delete e;
 }
 
 // _____________________________________________________________________________

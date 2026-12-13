@@ -207,7 +207,7 @@ class OsmBuilder {
 
   static void snapStation(Graph* g, NodePL* s, EdgeGrid* eg, NodeGrid* sng,
                           const OsmReadOpts& opts, Restrictor* restor,
-                          double maxD);
+                          double maxD, std::vector<Edge*>* unlinked);
 
   // Checks if from the edge e, a station similar to si can be reach with less
   // than maxD distance and less or equal to "maxFullTurns" full turns. If
